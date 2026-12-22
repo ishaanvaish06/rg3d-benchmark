@@ -1,0 +1,22 @@
+[
+  {
+    "transition": "t0->t1",
+    "op": "ADD",
+    "doc_id": "d6"
+  },
+  {
+    "transition": "t0->t1",
+    "op": "MODIFY",
+    "doc_id": "d2"
+  },
+  {
+    "transition": "t0->t1",
+    "op": "DELETE",
+    "doc_id": "d4"
+  },
+  {
+    "transition": "t1->t2",
+    "op": "MODIFY",
+    "doc_id": "d1"
+  }
+]
