@@ -1,0 +1,66 @@
+[
+  {
+    "q_id": "q1",
+    "q_type": "single_fact",
+    "snapshot": "t0",
+    "question": "Who leads Project Orion?",
+    "gold_answer": "Dr. Rao",
+    "stale_answer": null
+  },
+  {
+    "q_id": "q2",
+    "q_type": "multi_hop",
+    "snapshot": "t0",
+    "question": "Who is the chief scientist of the organization that funds Project Orion?",
+    "gold_answer": "Dr. Nair",
+    "stale_answer": null
+  },
+  {
+    "q_id": "q3",
+    "q_type": "updated_fact",
+    "snapshot": "t1",
+    "question": "What is the standard data retention limit for telemetry logs?",
+    "gold_answer": "90 days",
+    "stale_answer": "30 days"
+  },
+  {
+    "q_id": "q4",
+    "q_type": "single_fact",
+    "snapshot": "t1",
+    "question": "How often does Meridian Labs conduct mandatory security audits?",
+    "gold_answer": "Every quarter",
+    "stale_answer": null
+  },
+  {
+    "q_id": "q5",
+    "q_type": "updated_fact",
+    "snapshot": "t1",
+    "question": "Which GPU cluster is currently allocated to Project Orion?",
+    "gold_answer": "None (allocation document removed)",
+    "stale_answer": "Cluster Alpha with 16 A100 GPUs"
+  },
+  {
+    "q_id": "q6",
+    "q_type": "multi_hop",
+    "snapshot": "t2",
+    "question": "Where is the organization that funds Orion Initiative headquartered?",
+    "gold_answer": "Hyderabad",
+    "stale_answer": null
+  },
+  {
+    "q_id": "q7",
+    "q_type": "updated_fact",
+    "snapshot": "t2",
+    "question": "What is the current name of Project Orion?",
+    "gold_answer": "Orion Initiative",
+    "stale_answer": "Project Orion"
+  },
+  {
+    "q_id": "q8",
+    "q_type": "global_summary",
+    "snapshot": "t2",
+    "question": "Summarize the key policies and research initiatives associated with Meridian Labs.",
+    "gold_answer": "Meridian Labs in Hyderabad (chief scientist Dr. Nair) funds Orion Initiative led by Dr. Rao in Bangalore, enforces a 90-day telemetry retention limit, and conducts quarterly security audits.",
+    "stale_answer": null
+  }
+]
