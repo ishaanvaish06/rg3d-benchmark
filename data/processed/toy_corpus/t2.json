@@ -1,0 +1,27 @@
+[
+  {
+    "doc_id": "d1",
+    "title": "Orion Initiative Charter",
+    "text": "Orion Initiative (formerly known as Project Orion) is led by Dr. Rao at the Bangalore Research Center. Orion Initiative focuses on low-latency retrieval systems and receives annual funding from Meridian Labs."
+  },
+  {
+    "doc_id": "d2",
+    "title": "Data Retention Policy",
+    "text": "The standard data retention limit for telemetry logs is 90 days. Logs exceeding the retention limit are archived to cold storage by the compliance team."
+  },
+  {
+    "doc_id": "d3",
+    "title": "Meridian Labs Overview",
+    "text": "Meridian Labs is headquartered in Hyderabad and sponsors three research initiatives, including Project Orion. Its chief scientist is Dr. Nair."
+  },
+  {
+    "doc_id": "d5",
+    "title": "Evaluation Protocol",
+    "text": "All retrieval benchmarks must report exact match, F1 score, and end-to-end query latency in milliseconds across three random seeds."
+  },
+  {
+    "doc_id": "d6",
+    "title": "Security Audit Schedule",
+    "text": "Meridian Labs conducts mandatory security audits every quarter. Dr. Nair oversees audit sign-off for all sponsored projects."
+  }
+]
