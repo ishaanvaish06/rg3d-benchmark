@@ -1,0 +1,10 @@
+model_name: "Qwen/Qwen2.5-7B-Instruct"
+backend: "ollama"
+ollama_model: "hf.co/Qwen/Qwen2.5-7B-Instruct-GGUF:Q4_K_M"
+embedding_model: "BAAI/bge-m3"
+chunk_size: 256
+chunk_overlap: 32
+top_k: 5
+alias_similarity_threshold: 0.88
+seeds: [42, 123, 2026]
+results_path: "results/results.csv"
