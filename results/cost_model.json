@@ -1,0 +1,118 @@
+{
+  "methods": [
+    "long_context",
+    "vector_rag",
+    "dsp_graphrag",
+    "full_graphrag"
+  ],
+  "by_method": {
+    "dsp_graphrag": {
+      "C_index": 269.0,
+      "C_update": 101.25,
+      "C_query": 30.0,
+      "mean_accuracy": 0.0,
+      "mean_stale_rate": 1.0
+    },
+    "full_graphrag": {
+      "C_index": 291.0,
+      "C_update": 829.875,
+      "C_query": 34.0,
+      "mean_accuracy": 0.0,
+      "mean_stale_rate": 1.0
+    },
+    "long_context": {
+      "C_index": 0.0,
+      "C_update": 0.0,
+      "C_query": 134.625,
+      "mean_accuracy": 0.0,
+      "mean_stale_rate": 0.0
+    },
+    "vector_rag": {
+      "C_index": 0.0,
+      "C_update": 0.0,
+      "C_query": 134.625,
+      "mean_accuracy": 0.0,
+      "mean_stale_rate": 1.0
+    }
+  },
+  "by_q_type": {
+    "global_summary": {
+      "dsp_graphrag": {
+        "C_query": 32.0,
+        "mean_accuracy": 0.0
+      },
+      "full_graphrag": {
+        "C_query": 36.0,
+        "mean_accuracy": 0.0
+      },
+      "long_context": {
+        "C_query": 138.0,
+        "mean_accuracy": 0.0
+      },
+      "vector_rag": {
+        "C_query": 138.0,
+        "mean_accuracy": 0.0
+      }
+    },
+    "multi_hop": {
+      "dsp_graphrag": {
+        "C_query": 31.5,
+        "mean_accuracy": 0.0
+      },
+      "full_graphrag": {
+        "C_query": 35.5,
+        "mean_accuracy": 0.0
+      },
+      "long_context": {
+        "C_query": 138.5,
+        "mean_accuracy": 0.0
+      },
+      "vector_rag": {
+        "C_query": 138.5,
+        "mean_accuracy": 0.0
+      }
+    },
+    "single_fact": {
+      "dsp_graphrag": {
+        "C_query": 27.5,
+        "mean_accuracy": 0.0
+      },
+      "full_graphrag": {
+        "C_query": 31.5,
+        "mean_accuracy": 0.0
+      },
+      "long_context": {
+        "C_query": 132.0,
+        "mean_accuracy": 0.0
+      },
+      "vector_rag": {
+        "C_query": 132.0,
+        "mean_accuracy": 0.0
+      }
+    },
+    "updated_fact": {
+      "dsp_graphrag": {
+        "C_query": 30.0,
+        "mean_accuracy": 0.0
+      },
+      "full_graphrag": {
+        "C_query": 34.0,
+        "mean_accuracy": 0.0
+      },
+      "long_context": {
+        "C_query": 132.66666666666666,
+        "mean_accuracy": 0.0
+      },
+      "vector_rag": {
+        "C_query": 132.66666666666666,
+        "mean_accuracy": 0.0
+      }
+    }
+  },
+  "grid": {
+    "q_min": 10,
+    "q_max": 10000,
+    "delta_min": 0,
+    "delta_max": 500
+  }
+}

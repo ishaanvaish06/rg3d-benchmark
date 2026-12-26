@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import pandas as pd
 import yaml
+from src.eval.metrics import check_stale_evidence, llm_judge_score
 from src.llm.client import UnifiedLLMClient
 from src.methods.dsp_graphrag import DSPGraphRAG
 from src.methods.full_graphrag import FullGraphRAG
@@ -61,25 +62,53 @@ def _build_method(name: str, llm_client: UnifiedLLMClient, config: dict, use_moc
     raise ValueError(f"Unknown method: {name}")
 
 
-def _score_answer(answer: str, gold: str, stale: str | None) -> tuple[int, int]:
-    ans_lower = answer.lower()
-    correct = 1 if gold.lower() in ans_lower else 0
-    stale_evidence = 1 if stale and stale.lower() in ans_lower else 0
-    return correct, stale_evidence
+def _score_question(
+    q: dict,
+    res: dict,
+    valid_doc_ids: set[str],
+    llm_client: UnifiedLLMClient,
+    method_name: str,
+    version: str,
+) -> tuple[int, int, float]:
+    sources = res.get("retrieved_sources", [])
+    stale_evidence = check_stale_evidence(sources, res["answer"], q.get("stale_answer"), valid_doc_ids)
+    judge = llm_judge_score(
+        question=q["question"],
+        gold=q["gold_answer"],
+        pred=res["answer"],
+        context=", ".join(sources),
+        client=llm_client,
+        method=method_name,
+        version=version,
+    )
+    return judge["correct"], stale_evidence, judge["faithfulness"]
 
 
-def run_benchmark(backend: str | None = None, config_path: str | Path = "configs/default.yaml") -> pd.DataFrame:
+def _checkpoint_rows(rows: list[dict], results_path: Path) -> None:
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows, columns=CSV_COLUMNS).to_csv(results_path, index=False)
+
+
+def run_benchmark(
+    backend: str | None = None,
+    config_path: str | Path = "configs/default.yaml",
+    data_dir: str | Path = "data/processed/toy_corpus",
+    resume: bool = False,
+) -> pd.DataFrame:
     with open(config_path, "r", encoding="utf-8") as f:
         config = yaml.safe_load(f) or {}
 
-    corpus_dir = Path("data/processed/toy_corpus")
+    corpus_dir = Path(data_dir)
     snapshots = {
         "t0": _load_json(corpus_dir / "t0.json"),
-        "t1": _load_json(corpus_dir / "t1.json"),
-        "t2": _load_json(corpus_dir / "t2.json"),
     }
+    for ver in ("t1", "t2"):
+        p = corpus_dir / f"{ver}.json"
+        if p.exists():
+            snapshots[ver] = _load_json(p)
     snap_by_id = {ver: {d["doc_id"]: d for d in docs} for ver, docs in snapshots.items()}
-    events = _load_json(corpus_dir / "events.json")
+    events_path = corpus_dir / "events.json"
+    events = _load_json(events_path) if events_path.exists() else []
     questions = _load_json(corpus_dir / "questions.json")
 
     active_backend = backend or config.get("backend", "ollama")
@@ -87,8 +116,15 @@ def run_benchmark(backend: str | None = None, config_path: str | Path = "configs
     seeds = config.get("seeds", [42])
     methods = ["vector_rag", "full_graphrag", "dsp_graphrag", "long_context"]
 
+    results_path = Path(config.get("results_path", "results/results.csv"))
+    rows: list[dict] = []
+    done_keys: set[tuple[str, int, str]] = set()
+    if resume and results_path.exists():
+        existing_df = pd.read_csv(results_path)
+        rows = existing_df.to_dict(orient="records")
+        done_keys = {(str(r["method"]), int(r["seed"]), str(r["q_id"])) for r in rows}
+
     llm_client = UnifiedLLMClient(config_path=config_path, backend=active_backend)
-    rows = []
 
     for seed in seeds:
         for method_name in methods:
@@ -97,8 +133,12 @@ def run_benchmark(backend: str | None = None, config_path: str | Path = "configs
 
             model.index(snapshots["t0"], "t0")
             for q in [q for q in questions if q["snapshot"] == "t0"]:
+                if (method_name, int(seed), str(q["q_id"])) in done_keys:
+                    continue
                 res = model.answer(q["question"], "t0")
-                correct, stale_ev = _score_answer(res["answer"], q["gold_answer"], q.get("stale_answer"))
+                correct, stale_ev, faithfulness = _score_question(
+                    q, res, set(snap_by_id["t0"].keys()), llm_client, method_name, "t0"
+                )
                 idx_t = llm_client.get_totals(method_name, "index")
                 upd_t = llm_client.get_totals(method_name, "update")
                 rows.append(
@@ -112,13 +152,17 @@ def run_benchmark(backend: str | None = None, config_path: str | Path = "configs
                         "update_tokens": upd_t["input_tokens"] + upd_t["output_tokens"],
                         "doc_version": "t0",
                         "stale_evidence": stale_ev,
-                        "faithfulness": 1.0 if res["retrieved_sources"] else 0.0,
+                        "faithfulness": faithfulness,
                         "latency_ms": res["latency_ms"],
                         "seed": seed,
                     }
                 )
+                done_keys.add((method_name, int(seed), str(q["q_id"])))
+                _checkpoint_rows(rows, results_path)
 
             for transition, ver in [("t0->t1", "t1"), ("t1->t2", "t2")]:
+                if ver not in snapshots:
+                    continue
                 for ev in [e for e in events if e["transition"] == transition]:
                     payload = {"op": ev["op"], "doc_id": ev["doc_id"]}
                     if ev["op"] in {"ADD", "MODIFY"}:
@@ -126,8 +170,12 @@ def run_benchmark(backend: str | None = None, config_path: str | Path = "configs
                     model.apply_event(payload, ver)
 
                 for q in [q for q in questions if q["snapshot"] == ver]:
+                    if (method_name, int(seed), str(q["q_id"])) in done_keys:
+                        continue
                     res = model.answer(q["question"], ver)
-                    correct, stale_ev = _score_answer(res["answer"], q["gold_answer"], q.get("stale_answer"))
+                    correct, stale_ev, faithfulness = _score_question(
+                        q, res, set(snap_by_id[ver].keys()), llm_client, method_name, ver
+                    )
                     idx_t = llm_client.get_totals(method_name, "index")
                     upd_t = llm_client.get_totals(method_name, "update")
                     rows.append(
@@ -141,11 +189,13 @@ def run_benchmark(backend: str | None = None, config_path: str | Path = "configs
                             "update_tokens": upd_t["input_tokens"] + upd_t["output_tokens"],
                             "doc_version": ver,
                             "stale_evidence": stale_ev,
-                            "faithfulness": 1.0 if res["retrieved_sources"] else 0.0,
+                            "faithfulness": faithfulness,
                             "latency_ms": res["latency_ms"],
                             "seed": seed,
                         }
                     )
+                    done_keys.add((method_name, int(seed), str(q["q_id"])))
+                    _checkpoint_rows(rows, results_path)
 
     df = pd.DataFrame(rows, columns=CSV_COLUMNS)
     results_path = Path(config.get("results_path", "results/results.csv"))
@@ -170,5 +220,7 @@ def run_benchmark(backend: str | None = None, config_path: str | Path = "configs
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--backend", choices=["mock", "ollama"], default=None)
+    parser.add_argument("--data-dir", default="data/processed/toy_corpus")
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
-    run_benchmark(backend=args.backend)
+    run_benchmark(backend=args.backend, data_dir=args.data_dir, resume=args.resume)

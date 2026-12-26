@@ -6,3 +6,5 @@ networkx>=3.2
 requests>=2.31.0
 pandas>=2.2.0
 pytest>=8.0.0
+datasets>=2.18.0
+matplotlib

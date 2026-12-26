@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RG3-D Interactive Architecture Decision Guide</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --long_context: #3b82f6;
+      --vector_rag: #10b981;
+      --dsp_graphrag: #f59e0b;
+      --full_graphrag: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.65rem; }
+    .subtitle { color: var(--muted); margin: 0 0 20px; font-size: 0.95rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .control-group { margin-bottom: 18px; }
+    .control-group label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      margin-bottom: 6px;
+      color: var(--muted);
+    }
+    .control-group label span { color: var(--text); font-weight: 600; }
+    input[type="range"], select { width: 100%; }
+    select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+    }
+    .winner-box {
+      border-radius: 10px;
+      padding: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border-left: 4px solid var(--dsp_graphrag);
+      margin-top: 10px;
+    }
+    .winner-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .winner-name { font-size: 1.35rem; font-weight: 700; margin: 4px 0; }
+    .winner-cost { font-size: 0.9rem; color: var(--muted); }
+    .charts { display: flex; flex-direction: column; gap: 20px; }
+    .chart-title { font-size: 1rem; font-weight: 600; margin: 0 0 12px; }
+    .bar-row { margin-bottom: 10px; }
+    .bar-meta { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px; }
+    .bar-track {
+      height: 16px;
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 8px; transition: width 0.15s ease; }
+    .canvas-wrap { position: relative; width: 100%; }
+    canvas {
+      width: 100%;
+      height: 340px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      cursor: crosshair;
+      display: block;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 10px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .swatch { width: 12px; height: 12px; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>RG3-D Interactive Architecture Decision Guide</h1>
+    <p class="subtitle">Explore lifecycle token cost: Total Cost(Q, &delta;) = C_index + &delta; &middot; C_update + Q &middot; C_query</p>
+
+    <div class="grid">
+      <div class="card">
+        <div class="control-group">
+          <label>Query Volume (Q) <span id="qVal">500</span></label>
+          <input id="qSlider" type="range" min="0" max="1000" value="566" />
+        </div>
+        <div class="control-group">
+          <label>Document Churn Events (&delta;) <span id="dVal">50</span></label>
+          <input id="dSlider" type="range" min="0" max="500" value="50" />
+        </div>
+        <div class="control-group">
+          <label>Dominant Question Type</label>
+          <select id="qTypeSelect">
+            <option value="All">All</option>
+            <option value="single_fact">single_fact</option>
+            <option value="multi_hop">multi_hop</option>
+            <option value="updated_fact">updated_fact</option>
+            <option value="global_summary">global_summary</option>
+          </select>
+        </div>
+
+        <div id="winnerBox" class="winner-box">
+          <div class="winner-label">Recommended Architecture</div>
+          <div id="winnerName" class="winner-name">-</div>
+          <div id="winnerCost" class="winner-cost">-</div>
+        </div>
+      </div>
+
+      <div class="charts">
+        <div class="card">
+          <div class="chart-title">Total Token Breakdown at Selected (Q, &delta;)</div>
+          <div id="bars"></div>
+        </div>
+
+        <div class="card">
+          <div class="chart-title">2D (Q, &delta;) Lifecycle Cost Phase Map (click to move crosshair)</div>
+          <div class="canvas-wrap">
+            <canvas id="phaseCanvas" width="720" height="340"></canvas>
+          </div>
+          <div class="legend" id="legend"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const FALLBACK_COST_MODEL = {
+      methods: ["long_context", "vector_rag", "dsp_graphrag", "full_graphrag"],
+      by_method: {
+        dsp_graphrag: { C_index: 269.0, C_update: 101.25, C_query: 30.0, mean_accuracy: 0.0, mean_stale_rate: 1.0 },
+        full_graphrag: { C_index: 291.0, C_update: 829.875, C_query: 34.0, mean_accuracy: 0.0, mean_stale_rate: 1.0 },
+        long_context: { C_index: 0.0, C_update: 0.0, C_query: 134.625, mean_accuracy: 0.0, mean_stale_rate: 0.0 },
+        vector_rag: { C_index: 0.0, C_update: 0.0, C_query: 134.625, mean_accuracy: 0.0, mean_stale_rate: 1.0 }
+      },
+      by_q_type: {
+        global_summary: {
+          dsp_graphrag: { C_query: 32.0, mean_accuracy: 0.0 },
+          full_graphrag: { C_query: 36.0, mean_accuracy: 0.0 },
+          long_context: { C_query: 138.0, mean_accuracy: 0.0 },
+          vector_rag: { C_query: 138.0, mean_accuracy: 0.0 }
+        },
+        multi_hop: {
+          dsp_graphrag: { C_query: 31.5, mean_accuracy: 0.0 },
+          full_graphrag: { C_query: 35.5, mean_accuracy: 0.0 },
+          long_context: { C_query: 138.5, mean_accuracy: 0.0 },
+          vector_rag: { C_query: 138.5, mean_accuracy: 0.0 }
+        },
+        single_fact: {
+          dsp_graphrag: { C_query: 27.5, mean_accuracy: 0.0 },
+          full_graphrag: { C_query: 31.5, mean_accuracy: 0.0 },
+          long_context: { C_query: 132.0, mean_accuracy: 0.0 },
+          vector_rag: { C_query: 132.0, mean_accuracy: 0.0 }
+        },
+        updated_fact: {
+          dsp_graphrag: { C_query: 30.0, mean_accuracy: 0.0 },
+          full_graphrag: { C_query: 34.0, mean_accuracy: 0.0 },
+          long_context: { C_query: 132.66666666666666, mean_accuracy: 0.0 },
+          vector_rag: { C_query: 132.66666666666666, mean_accuracy: 0.0 }
+        }
+      },
+      grid: { q_min: 10, q_max: 10000, delta_min: 0, delta_max: 500 }
+    };
+
+    const COLORS = {
+      long_context: "#3b82f6",
+      vector_rag: "#10b981",
+      dsp_graphrag: "#f59e0b",
+      full_graphrag: "#ef4444"
+    };
+
+    let model = FALLBACK_COST_MODEL;
+
+    const qSlider = document.getElementById("qSlider");
+    const dSlider = document.getElementById("dSlider");
+    const qTypeSelect = document.getElementById("qTypeSelect");
+    const qVal = document.getElementById("qVal");
+    const dVal = document.getElementById("dVal");
+    const winnerBox = document.getElementById("winnerBox");
+    const winnerName = document.getElementById("winnerName");
+    const winnerCost = document.getElementById("winnerCost");
+    const barsEl = document.getElementById("bars");
+    const canvas = document.getElementById("phaseCanvas");
+    const ctx = canvas.getContext("2d");
+    const legendEl = document.getElementById("legend");
+
+    function sliderToQ(val) {
+      const t = Number(val) / 1000;
+      return Math.round(10 * Math.pow(1000, t));
+    }
+
+    function qToSlider(q) {
+      const clamped = Math.max(10, Math.min(10000, q));
+      return Math.round((Math.log10(clamped / 10) / 3) * 1000);
+    }
+
+    function getParams(method, qType) {
+      const base = model.by_method[method];
+      const qOverride = qType !== "All" && model.by_q_type[qType] && model.by_q_type[qType][method];
+      return {
+        C_index: base.C_index,
+        C_update: base.C_update,
+        C_query: qOverride ? qOverride.C_query : base.C_query
+      };
+    }
+
+    function totalCost(method, q, delta, qType) {
+      const p = getParams(method, qType);
+      return p.C_index + delta * p.C_update + q * p.C_query;
+    }
+
+    function renderLegend() {
+      legendEl.innerHTML = model.methods.map(m =>
+        `<div class="legend-item"><span class="swatch" style="background:${COLORS[m] || "#6b7280"}"></span>${m}</div>`
+      ).join("");
+    }
+
+    function renderPhaseMap(q, delta, qType) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cols = 120;
+      const rows = 68;
+      const cw = w / cols;
+      const ch = h / rows;
+
+      for (let r = 0; r < rows; r++) {
+        const dCell = 500 * (1 - (r + 0.5) / rows);
+        for (let c = 0; c < cols; c++) {
+          const qCell = 10 * Math.pow(1000, (c + 0.5) / cols);
+          let bestMethod = model.methods[0];
+          let bestCost = Infinity;
+          for (const m of model.methods) {
+            const cost = totalCost(m, qCell, dCell, qType);
+            if (cost < bestCost) {
+              bestCost = cost;
+              bestMethod = m;
+            }
+          }
+          ctx.fillStyle = COLORS[bestMethod] || "#6b7280";
+          ctx.globalAlpha = 0.78;
+          ctx.fillRect(c * cw, r * ch, Math.ceil(cw), Math.ceil(ch));
+        }
+      }
+      ctx.globalAlpha = 1.0;
+
+      const x = (Math.log10(q / 10) / 3) * w;
+      const y = (1 - delta / 500) * h;
+
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(x, y, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function update() {
+      const q = sliderToQ(qSlider.value);
+      const delta = Number(dSlider.value);
+      const qType = qTypeSelect.value;
+
+      qVal.textContent = q.toLocaleString();
+      dVal.textContent = delta.toLocaleString();
+
+      const results = model.methods.map(m => ({
+        method: m,
+        cost: totalCost(m, q, delta, qType)
+      }));
+      const sorted = [...results].sort((a, b) => a.cost - b.cost);
+      const winner = sorted[0];
+      const maxCost = Math.max(...results.map(r => r.cost), 1);
+
+      winnerName.textContent = winner.method;
+      winnerCost.textContent = `${Math.round(winner.cost).toLocaleString()} total tokens`;
+      winnerBox.style.borderLeftColor = COLORS[winner.method] || "#f59e0b";
+
+      barsEl.innerHTML = results.map(r => {
+        const pct = Math.max(2, (r.cost / maxCost) * 100);
+        return `
+          <div class="bar-row">
+            <div class="bar-meta">
+              <span>${r.method}</span>
+              <span>${Math.round(r.cost).toLocaleString()} tokens</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${COLORS[r.method] || "#6b7280"}"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      renderPhaseMap(q, delta, qType);
+    }
+
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      const q = Math.round(10 * Math.pow(1000, nx));
+      const delta = Math.round((1 - ny) * 500);
+      qSlider.value = qToSlider(q);
+      dSlider.value = delta;
+      update();
+    });
+
+    qSlider.addEventListener("input", update);
+    dSlider.addEventListener("input", update);
+    qTypeSelect.addEventListener("change", update);
+
+    fetch("../results/cost_model.json")
+      .then(r => (r.ok ? r.json() : FALLBACK_COST_MODEL))
+      .then(data => {
+        if (data && data.methods && data.by_method) {
+          model = data;
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        renderLegend();
+        update();
+      });
+  </script>
+</body>
+</html>

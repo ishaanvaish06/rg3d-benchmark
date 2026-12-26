@@ -1,0 +1,6 @@
+config,mean_correct,mean_stale_evidence,mean_faithfulness,index_tokens,update_tokens,query_tokens,total_tokens
+full_dsp,0.0,1.0,0.0,269,166,240,675
+no_provenance_delete,0.0,1.0,0.0,269,166,246,681
+no_delta_diff,0.0,1.0,0.0,269,166,240,675
+no_conflict_invalidation,0.0,1.0,0.0,269,166,240,675
+no_alias_guard,0.0,1.0,0.0,269,166,240,675
